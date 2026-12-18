@@ -17,11 +17,10 @@ use Sylius\Bundle\FixturesBundle\Loader\SuiteLoaderInterface;
 use Sylius\Bundle\FixturesBundle\Suite\SuiteRegistryInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\Console\Question\ConfirmationQuestion;
+use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(name: 'sylius:fixtures:load', description: 'Loads fixtures from given suite')]
 final class FixturesLoadCommand extends Command
@@ -43,26 +42,27 @@ final class FixturesLoadCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        if ($input->isInteractive()) {
-            /** @var QuestionHelper $questionHelper */
-            $questionHelper = $this->getHelper('question');
+        $io = new SymfonyStyle($input, $output);
 
-            $output->writeln(sprintf(
-                "\n<error>Warning! Loading fixtures may purge your database for the %s environment (if `orm_purger` is used in your suite).</error>\n",
+        if ($input->isInteractive()) {
+            $io->warning(sprintf(
+                'Loading fixtures may purge your database for the %s environment (if `orm_purger` is used in your suite).',
                 $this->environment,
             ));
 
-            if (!$questionHelper->ask($input, $output, new ConfirmationQuestion('Continue? (y/N) ', false))) {
-                return 1;
+            if (!$io->confirm('Continue?', false)) {
+                return Command::FAILURE;
             }
         }
 
-        $this->loadSuites($input);
+        $suiteName = $this->loadSuite($input);
 
-        return 0;
+        $io->success(sprintf('Suite "%s" has been loaded.', $suiteName));
+
+        return Command::SUCCESS;
     }
 
-    private function loadSuites(InputInterface $input): void
+    private function loadSuite(InputInterface $input): string
     {
         $suiteName = $input->getArgument('suite');
 
@@ -71,5 +71,7 @@ final class FixturesLoadCommand extends Command
         $suite = $this->suiteRegistry->getSuite($suiteName);
 
         $this->suiteLoader->load($suite);
+
+        return $suiteName;
     }
 }

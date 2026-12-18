@@ -14,9 +14,12 @@ declare(strict_types=1);
 namespace Sylius\Bundle\FixturesBundle\Tests\Loader;
 
 use Doctrine\ORM\EntityManagerInterface;
+use Sylius\Bundle\FixturesBundle\Command\FixturesListCommand;
 use Sylius\Bundle\FixturesBundle\Command\FixturesLoadCommand;
 use Sylius\Bundle\FixturesBundle\Fixture\FixtureRegistry;
+use Sylius\Bundle\FixturesBundle\Fixture\FixtureRegistryInterface;
 use Sylius\Bundle\FixturesBundle\Suite\LazySuiteRegistry;
+use Sylius\Bundle\FixturesBundle\Suite\SuiteRegistryInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -71,14 +74,44 @@ final class FixtureListCommandTest extends KernelTestCase
     {
         $this->commandTester->execute([]);
 
+        $this->commandTester->assertCommandIsSuccessful();
         $this->assertSame(
-            'Available suites:
- - default
-Available fixtures:
- - sample_fixture
+            '
+Available suites
+----------------
+
+ * default
+
+Available fixtures
+------------------
+
+ * sample_fixture
+
 ',
             $this->commandTester->getDisplay(true),
         );
+    }
+
+    /**
+     * @test
+     */
+    public function it_informs_that_there_are_no_suites_and_fixtures(): void
+    {
+        $suiteRegistry = $this->createStub(SuiteRegistryInterface::class);
+        $suiteRegistry->method('getSuites')->willReturn([]);
+
+        $fixtureRegistry = $this->createStub(FixtureRegistryInterface::class);
+        $fixtureRegistry->method('getFixtures')->willReturn([]);
+
+        $commandTester = new CommandTester(new FixturesListCommand($suiteRegistry, $fixtureRegistry));
+        $commandTester->execute([]);
+
+        $commandTester->assertCommandIsSuccessful();
+
+        $display = $commandTester->getDisplay(true);
+        $this->assertStringContainsString('No suites have been configured.', $display);
+        $this->assertStringContainsString('No fixtures have been registered.', $display);
+        $this->assertStringNotContainsString(' * ', $display);
     }
 
     /**
