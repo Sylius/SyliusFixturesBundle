@@ -23,6 +23,7 @@ use Sylius\Bundle\FixturesBundle\Suite\LazySuiteRegistry;
 use Sylius\Bundle\FixturesBundle\Suite\SuiteNotFoundException;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Webmozart\Assert\Assert;
 
@@ -114,9 +115,64 @@ final class FixtureLoaderTest extends KernelTestCase
 
         $this->commandTester->execute(['suite' => 'sample'], ['interactive' => false]);
 
+        $this->commandTester->assertCommandIsSuccessful();
+        $this->assertStringContainsString('Suite "sample" has been loaded.', $this->commandTester->getDisplay(true));
+
         $connection = $this->em->getConnection();
         $result = $connection->fetchAssociative('SELECT count(*) as amount FROM testTable WHERE test_column = "test";');
         $this->assertSame(1, (int) $result['amount']);
+    }
+
+    /**
+     * @test
+     */
+    public function it_loads_the_suite_after_confirmation_in_interactive_mode(): void
+    {
+        $this->getLazySuiteRegistry()
+            ->addSuite('default', [
+                'fixtures' => $this->createConfiguration('sample_fixture'),
+                'listeners' => [],
+            ])
+        ;
+
+        $this->commandTester->setInputs(['yes']);
+        $this->commandTester->execute([], ['interactive' => true]);
+
+        $this->commandTester->assertCommandIsSuccessful();
+
+        $display = $this->commandTester->getDisplay(true);
+        $this->assertStringContainsString('Loading fixtures may purge your database', $display);
+        $this->assertStringContainsString('Suite "default" has been loaded.', $display);
+
+        $connection = $this->em->getConnection();
+        $result = $connection->fetchAssociative('SELECT count(*) as amount FROM testTable WHERE test_column = "test";');
+        $this->assertSame(1, (int) $result['amount']);
+    }
+
+    /**
+     * @test
+     */
+    public function it_does_not_load_the_suite_if_not_confirmed_in_interactive_mode(): void
+    {
+        $this->getLazySuiteRegistry()
+            ->addSuite('default', [
+                'fixtures' => $this->createConfiguration('sample_fixture'),
+                'listeners' => [],
+            ])
+        ;
+
+        $this->commandTester->setInputs(['no']);
+        $exitCode = $this->commandTester->execute([], ['interactive' => true]);
+
+        $this->assertSame(Command::FAILURE, $exitCode);
+
+        $display = $this->commandTester->getDisplay(true);
+        $this->assertStringContainsString('Loading fixtures may purge your database', $display);
+        $this->assertStringNotContainsString('has been loaded', $display);
+
+        $connection = $this->em->getConnection();
+        $result = $connection->fetchAssociative('SELECT count(*) as amount FROM testTable WHERE test_column = "test";');
+        $this->assertSame(0, (int) $result['amount']);
     }
 
     /**

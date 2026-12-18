@@ -14,11 +14,13 @@ declare(strict_types=1);
 namespace Sylius\Bundle\FixturesBundle\Command;
 
 use Sylius\Bundle\FixturesBundle\Fixture\FixtureRegistryInterface;
+use Sylius\Bundle\FixturesBundle\Suite\SuiteInterface;
 use Sylius\Bundle\FixturesBundle\Suite\SuiteRegistryInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(name: 'sylius:fixtures:list', description: 'Lists available fixtures')]
 final class FixturesListCommand extends Command
@@ -32,31 +34,44 @@ final class FixturesListCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $this->listSuites($output);
-        $this->listFixtures($output);
+        $io = new SymfonyStyle($input, $output);
 
-        return 0;
+        $this->listSuites($io);
+        $this->listFixtures($io);
+
+        return Command::SUCCESS;
     }
 
-    private function listSuites(OutputInterface $output): void
+    private function listSuites(SymfonyStyle $io): void
     {
-        $suites = $this->suiteRegistry->getSuites();
+        $io->section('Available suites');
 
-        $output->writeln('Available suites:');
+        $suiteNames = array_map(
+            static fn (SuiteInterface $suite): string => $suite->getName(),
+            $this->suiteRegistry->getSuites(),
+        );
 
-        foreach ($suites as $suite) {
-            $output->writeln(' - ' . $suite->getName());
+        if ([] === $suiteNames) {
+            $io->note('No suites have been configured.');
+
+            return;
         }
+
+        $io->listing($suiteNames);
     }
 
-    private function listFixtures(OutputInterface $output): void
+    private function listFixtures(SymfonyStyle $io): void
     {
-        $fixtures = $this->fixtureRegistry->getFixtures();
+        $io->section('Available fixtures');
 
-        $output->writeln('Available fixtures:');
+        $fixtureNames = array_keys($this->fixtureRegistry->getFixtures());
 
-        foreach ($fixtures as $name => $fixture) {
-            $output->writeln(' - ' . $name);
+        if ([] === $fixtureNames) {
+            $io->note('No fixtures have been registered.');
+
+            return;
         }
+
+        $io->listing($fixtureNames);
     }
 }
